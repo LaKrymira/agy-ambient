@@ -1,0 +1,21 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "agy-ambient",
+  "displayName": "Ambient Studio",
+  "version": "2.3.1",
+  "description": "Zero-intrusion macOS ambient particle effects (frost, sakura, fireflies, stardust), themed composer border effects (ice frost rim, sakura petal pile-up, fireflies, starlight), Accessibility lock-on, and a native full-page standby canvas for Antigravity.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open Ambient Studio to customize input-box effects and standby backdrop",
+    "Switch the ambient overlay to Sakura Drift with gentle opacity",
+    "Check ambient overlay status or toggle the macOS particle layer"
+  ],
+  "keywords": [
+    "ambient",
+    "effects",
+    "snow",
+    "sakura",
+    "standby",
+    "macos"
+  ]
+}

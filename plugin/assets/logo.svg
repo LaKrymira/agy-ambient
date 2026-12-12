@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="ambientFrame" x1="20" y1="18" x2="108" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7EA6FF"/>
+      <stop offset="52%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#67E8F9"/>
+    </linearGradient>
+    <radialGradient id="ambientGlow" cx="64" cy="64" r="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#93C5FD" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="16" y="16" width="96" height="96" rx="24" fill="#111827" fill-opacity="0.92" stroke="url(#ambientFrame)" stroke-width="3.5"/>
+  <circle cx="64" cy="64" r="42" fill="url(#ambientGlow)"/>
+  <path d="M64 33 L69.5 58.5 L95 64 L69.5 69.5 L64 95 L58.5 69.5 L33 64 L58.5 58.5 Z" fill="#F8FAFC"/>
+  <circle cx="42" cy="43" r="3.4" fill="#BAE6FD" fill-opacity="0.92"/>
+  <circle cx="88" cy="45" r="2.6" fill="#DDD6FE" fill-opacity="0.9"/>
+  <circle cx="84" cy="86" r="3.2" fill="#A5F3FC" fill-opacity="0.88"/>
+  <circle cx="44" cy="84" r="2.2" fill="#E0E7FF" fill-opacity="0.82"/>
+</svg>
