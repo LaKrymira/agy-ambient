@@ -1,11 +1,11 @@
 ---
 name: ambient-effects
-description: Control Antigravity Ambient Studio v2.3 effects (frost/snow, sakura, fireflies, stardust), themed composer border effects, Accessibility composer lock-on, auto-hide on non-chat views, and the native full-page standby canvas. Use when the user asks to change, start, stop, or customize Antigravity client effects, snow, sakura, particles, or standby canvas wallpapers.
+description: Control Antigravity Ambient Studio v2.4 effects on macOS & Windows (frost/snow, sakura, fireflies, stardust), themed composer border effects, Accessibility/UIA composer lock-on, auto-hide on non-chat views, and the native full-page standby canvas. Use when the user asks to change, start, stop, or customize Antigravity client effects, snow, sakura, particles, or standby canvas wallpapers.
 ---
 
-# Ambient Studio Skill (v2.3)
+# Ambient Studio Skill (v2.4 · macOS & Windows)
 
-Control the local **Ambient Studio** (`agy-ambient`) macOS native composer overlay (`AmbientOverlay.app`) and Antigravity MCP App using the `agy-ambient_ui` MCP tools.
+Control the local **Ambient Studio** (`agy-ambient`) native desktop composer overlay (`AmbientOverlay.app` on macOS, `agy-ambient-overlay.exe` on Windows) and Antigravity MCP App using the `agy-ambient_ui` MCP tools.
 
 ## Available Tools
 

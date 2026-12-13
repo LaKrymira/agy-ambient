@@ -953,7 +953,7 @@
         </svg>
       </div>
       <span class="brand-title">Ambient Studio</span>
-      <span class="version-pill">v2.3</span>
+      <span class="version-pill">v2.4</span>
     </div>
     <div class="segmented" role="tablist" aria-label="视图切换">
       <button class="seg-btn active" id="tabStudio" role="tab" aria-selected="true">输入框特效</button>
@@ -973,7 +973,7 @@
           <div class="status-info">
             <span class="status-dot" id="statusDot"></span>
             <div class="status-text">
-              <div class="status-headline" id="statusHeadline">正在检测 macOS 原生悬浮层…</div>
+              <div class="status-headline" id="statusHeadline">正在检测桌面原生悬浮层…</div>
               <div class="status-sub" id="statusSub">零侵入透明伴侣 · 鼠标 100% 穿透 · 精准层级贴合</div>
             </div>
           </div>
@@ -1273,6 +1273,7 @@
       axSummary: "",
       binaryExists: true,
     },
+    platform: "darwin",
     backdropDataUri: "",
     activeTab: "studio",
   };
@@ -1438,7 +1439,7 @@
     try {
       const res = await rpcRequest("ui/initialize", {
         protocolVersion: PROTOCOL_VERSION,
-        appInfo: { name: "agy-ambient", version: "2.3.0" },
+        appInfo: { name: "agy-ambient", version: "2.4.0" },
         appCapabilities: {},
       });
       connectedToHost = true;
@@ -1453,8 +1454,12 @@
 
   function ingestServerPayload(sc) {
     if (!sc || typeof sc !== "object") return;
+    if (sc.platform) state.platform = sc.platform;
     if (sc.config) state.config = sc.config;
-    if (sc.overlay) state.overlay = sc.overlay;
+    if (sc.overlay) {
+      state.overlay = sc.overlay;
+      if (sc.overlay.platform) state.platform = sc.overlay.platform;
+    }
     if (sc.backdropImage && sc.backdropImage.dataUri) {
       state.backdropDataUri = sc.backdropImage.dataUri;
     } else if (sc.backdropImage === null && (!state.config.standby || !state.config.standby.customImagePath)) {
@@ -1562,15 +1567,17 @@
 
   function renderStatusAndAX() {
     const o = state.overlay || {};
+    const isWin = state.platform === "win32";
+    const osLabel = isWin ? "Windows" : "macOS";
     el.statusDot.classList.remove("running", "waiting");
     if (o.running) {
       el.statusDot.classList.add(o.visible ? "running" : "waiting");
       if (o.visible) {
-        el.statusHeadline.textContent = "macOS 输入框特效运行中";
+        el.statusHeadline.textContent = `${osLabel} 输入框特效运行中`;
       } else if (o.pageMode === "noComposer") {
         el.statusHeadline.textContent = "非聊天界面 · 特效已自动隐匿";
       } else {
-        el.statusHeadline.textContent = "macOS 悬浮层已就绪（待命）";
+        el.statusHeadline.textContent = `${osLabel} 悬浮层已就绪（待命）`;
       }
       const dims = o.composerBounds
         ? ` · 锁定文本框 ${Math.round(o.composerBounds.width)}×${Math.round(o.composerBounds.height)}`
@@ -1581,31 +1588,36 @@
       el.btnOverlayToggle.classList.add("btn-danger-ghost");
     } else {
       el.statusHeadline.textContent = o.binaryExists === false
-        ? "未检测到应用包产物"
-        : "macOS 悬浮特效未启动";
+        ? (isWin ? "未检测到 agy-ambient-overlay.exe" : "未检测到应用包产物")
+        : `${osLabel} 悬浮特效未启动`;
       el.statusSub.textContent = "点击右侧一键启动 · 零修改客户端 · 切页与切应用自动隐匿";
       el.btnOverlayToggle.textContent = "启动悬浮特效";
       el.btnOverlayToggle.classList.add("btn-primary");
       el.btnOverlayToggle.classList.remove("btn-danger-ghost");
     }
 
-    // Accessibility Status Card — strictly reflects LIVE running overlay measurements (4 distinct states)
+    // Accessibility / Windows UI Automation Status Card — strictly reflects LIVE running overlay measurements
     const isRunning = Boolean(o.running);
     const axVal = o.accessibilityGranted; // true | false | null
     el.axBanner.classList.remove("granted", "needed");
     el.axBadge.classList.remove("ok", "warn");
+    el.btnRequestAx.style.display = "inline-flex";
 
     if (!isRunning) {
       el.axBadge.textContent = "未启动";
-      el.axHeadline.textContent = "启动悬浮伴侣后自动同步辅助功能授权";
-      el.axSub.textContent = "新版伴侣以 Antigravity 子进程直接启动，自动继承宿主已授予的辅助功能权限，后续升级重编译也不会掉授权。";
+      el.axHeadline.textContent = isWin
+        ? "启动悬浮伴侣后自动启用 Windows UI Automation"
+        : "启动悬浮伴侣后自动同步辅助功能授权";
+      el.axSub.textContent = isWin
+        ? "Windows 版通过系统 UI Automation 自动锁定聊天输入框，无需额外系统隐私授权。"
+        : "新版伴侣以 Antigravity 子进程直接启动，自动继承宿主已授予的辅助功能权限，后续升级重编译也不会掉授权。";
       el.btnRequestAx.textContent = "启动并检测";
       el.btnRequestAx.classList.add("btn-primary");
     } else if (axVal === null || axVal === undefined) {
       el.axBanner.classList.add("needed");
       el.axBadge.classList.add("warn");
       el.axBadge.textContent = "检测中";
-      el.axHeadline.textContent = "正在读取辅助功能授权状态…";
+      el.axHeadline.textContent = isWin ? "正在初始化 Windows UI Automation…" : "正在读取辅助功能授权状态…";
       el.axSub.textContent = o.axSummary || "正在等待伴侣上报首次实时状态…";
       el.btnRequestAx.textContent = "刷新状态";
       el.btnRequestAx.classList.remove("btn-primary");
@@ -1613,18 +1625,26 @@
       el.axBanner.classList.add("granted");
       el.axBadge.classList.add("ok");
       const srcTag = o.geometrySource === "card" ? "完整卡片" : (o.geometrySource === "editable" ? "编辑框" : "待命");
-      el.axBadge.textContent = `已授权 · ${srcTag}`;
-      el.axHeadline.textContent = "辅助功能精准锁定已生效";
+      el.axBadge.textContent = isWin ? `UIA 就绪 · ${srcTag}` : `已授权 · ${srcTag}`;
+      el.axHeadline.textContent = isWin ? "Windows UI Automation 精准锁定已生效" : "辅助功能精准锁定已生效";
       el.axSub.textContent = o.axSummary || "已实时锁定 Antigravity 聊天输入框，非聊天界面绘制零像素。";
-      el.btnRequestAx.textContent = "打开系统设置";
-      el.btnRequestAx.classList.remove("btn-primary");
+      if (isWin) {
+        el.btnRequestAx.style.display = "none";
+      } else {
+        el.btnRequestAx.textContent = "打开系统设置";
+        el.btnRequestAx.classList.remove("btn-primary");
+      }
     } else {
       el.axBanner.classList.add("needed");
       el.axBadge.classList.add("warn");
-      el.axBadge.textContent = "待授权";
-      el.axHeadline.textContent = "请在系统设置中勾选 Antigravity 辅助功能";
-      el.axSub.textContent = "点击右侧打开「系统设置 → 隐私与安全性 → 辅助功能」，勾选 Antigravity（若已勾选仍提示，请按系统提示重启 Antigravity 一次）。未授权前特效不会乱飘。";
-      el.btnRequestAx.textContent = "前往辅助功能设置";
+      el.axBadge.textContent = isWin ? "UIA 异常" : "待授权";
+      el.axHeadline.textContent = isWin
+        ? "Windows UI Automation 未就绪"
+        : "请在系统设置中勾选 Antigravity 辅助功能";
+      el.axSub.textContent = isWin
+        ? (o.axSummary || "请尝试重启悬浮伴侣或查看 overlay.log。")
+        : "点击右侧打开「系统设置 → 隐私与安全性 → 辅助功能」，勾选 Antigravity（若已勾选仍提示，请按系统提示重启 Antigravity 一次）。未授权前特效不会乱飘。";
+      el.btnRequestAx.textContent = isWin ? "刷新状态" : "前往辅助功能设置";
       el.btnRequestAx.classList.add("btn-primary");
     }
   }

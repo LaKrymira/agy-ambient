@@ -8,11 +8,18 @@ const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { test } = require("node:test");
 
+const IS_WIN = process.platform === "win32";
 const ROOT = path.resolve(__dirname, "..");
 const SERVER_PATH = path.join(ROOT, "plugin", "server.js");
-const APP_BUNDLE_PATH = process.env.AGY_AMBIENT_TEST_BUNDLE
-  || path.join(os.homedir(), ".gemini", "config", "plugins", "agy-ambient", "bin", "AmbientOverlay.app");
-const APP_EXEC_PATH = path.join(APP_BUNDLE_PATH, "Contents", "MacOS", "agy-ambient-overlay");
+const APP_TARGET_PATH = IS_WIN
+  ? (process.env.AGY_AMBIENT_TEST_BIN
+    || process.env.AGY_AMBIENT_TEST_BUNDLE
+    || path.join(os.homedir(), ".gemini", "config", "plugins", "agy-ambient", "bin", "agy-ambient-overlay.exe"))
+  : (process.env.AGY_AMBIENT_TEST_BUNDLE
+    || path.join(os.homedir(), ".gemini", "config", "plugins", "agy-ambient", "bin", "AmbientOverlay.app"));
+const APP_EXEC_PATH = IS_WIN
+  ? APP_TARGET_PATH
+  : path.join(APP_TARGET_PATH, "Contents", "MacOS", "agy-ambient-overlay");
 const NODE_BIN = process.execPath;
 
 /**
@@ -20,7 +27,7 @@ const NODE_BIN = process.execPath;
  * @param {string} stateDir
  */
 function spawnMcpClient(stateDir) {
-  const proc = spawn(NODE_BIN, ["--no-warnings", SERVER_PATH, `--state-dir=${stateDir}`, `--binary=${APP_BUNDLE_PATH}`], {
+  const proc = spawn(NODE_BIN, ["--no-warnings", SERVER_PATH, `--state-dir=${stateDir}`, `--binary=${APP_TARGET_PATH}`], {
     stdio: ["pipe", "pipe", "pipe"],
   });
 
@@ -73,20 +80,20 @@ function spawnMcpClient(stateDir) {
   return { request, close };
 }
 
-test("MCP v2.3 stdio handshake, tools/list constraints, CSP-clean UI resource, and pure composer overlay lifecycle", async () => {
+test("MCP v2.4 stdio handshake, tools/list constraints, CSP-clean UI resource, and cross-platform composer overlay lifecycle", async () => {
   assert.ok(fs.existsSync(APP_EXEC_PATH), `Expected compiled overlay executable at ${APP_EXEC_PATH}`);
 
-  const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), "agy-ambient-mcp-v23-"));
+  const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), "agy-ambient-mcp-v24-"));
   const client = spawnMcpClient(tmpState);
 
   try {
     const init = await client.request("initialize", {
       protocolVersion: "2025-11-25",
       capabilities: {},
-      clientInfo: { name: "test-harness", version: "2.3.1" },
+      clientInfo: { name: "test-harness", version: "2.4.0" },
     });
     assert.equal(init.serverInfo.name, "agy-ambient");
-    assert.equal(init.serverInfo.version, "2.3.1");
+    assert.equal(init.serverInfo.version, "2.4.0");
     assert.equal(Boolean(init.capabilities.resources), true);
     assert.equal(Boolean(init.capabilities.tools), true);
 
@@ -125,7 +132,8 @@ test("MCP v2.3 stdio handshake, tools/list constraints, CSP-clean UI resource, a
       name: "open_ambient_studio",
       arguments: {},
     });
-    assert.equal(opened.structuredContent.version, "2.3.1");
+    assert.equal(opened.structuredContent.version, "2.4.0");
+    assert.equal(opened.structuredContent.platform, process.platform);
     assert.equal(opened.structuredContent.overlay.running, false);
     assert.equal(opened.structuredContent.overlay.accessibilityGranted, null);
     assert.equal(opened.structuredContent.overlay.pageMode, "stopped");
@@ -172,14 +180,15 @@ test("MCP v2.3 stdio handshake, tools/list constraints, CSP-clean UI resource, a
     assert.equal(cleared.structuredContent.ok, true);
     assert.equal(cleared.structuredContent.config.standby.customImagePath, "");
 
-    // Mandatory direct-spawn macOS overlay lifecycle check
+    // Mandatory direct-spawn native desktop overlay lifecycle check
     const started = await client.request("tools/call", {
       name: "ambient_control_overlay",
       arguments: { action: "start" },
     });
     assert.equal(started.structuredContent.overlayAction.ok, true);
     assert.equal(started.structuredContent.overlay.running, true);
-    assert.equal(started.structuredContent.overlay.isAppBundle, true);
+    assert.equal(started.structuredContent.overlay.platform, process.platform);
+    assert.equal(started.structuredContent.overlay.isAppBundle, !IS_WIN);
     assert.ok(Number.isInteger(started.structuredContent.overlay.pid));
     assert.equal(typeof started.structuredContent.overlay.accessibilityGranted, "boolean");
     assert.equal(typeof started.structuredContent.overlay.pageMode, "string");

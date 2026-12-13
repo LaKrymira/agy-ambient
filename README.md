@@ -1,10 +1,22 @@
 # Ambient Studio (`agy-ambient`)
 
-面向 **macOS (Apple Silicon `arm64`) Google Antigravity 2.0** 的零侵入桌面输入框粒子特效、主题边框特效与原生全屏待机画布套件（原生 Swift 鼠标穿透悬浮伴侣 + 官方 SEP-1865 MCP App 插件）。
+面向 **Google Antigravity 2.0** 的零侵入桌面输入框粒子特效、主题边框特效与原生全屏待机画布套件（原生鼠标穿透悬浮伴侣 + 官方 SEP-1865 MCP App 插件），原生提供 **macOS (`arm64`)** 与 **Windows 10/11 (`x64`)** 两个独立版本。
 
-> **零侵入设计原则**：绝不修改 `/Applications/Antigravity.app` 本体或 `app.asar`，不破坏应用签名与登录态，不探测未公开调试端口，也不在聊天文字上方悬浮遮挡式底图。
+> **零侵入设计原则**：绝不修改 Antigravity 客户端本体或 `app.asar`，不破坏应用签名与登录态，不探测未公开调试端口，也不在聊天文字上方悬浮遮挡式底图。
 
-## 核心特性
+## 两个平台版本一览
+
+| 维度 | macOS 版 (`arm64`) | Windows 版 (`x64`) |
+| :--- | :--- | :--- |
+| **源码目录** | [`overlay/macos/`](overlay/macos) + [`scripts/macos/`](scripts/macos) | [`overlay/windows/`](overlay/windows) + [`scripts/windows/`](scripts/windows) |
+| **GitHub Release 预编译包** | `agy-ambient-v2.4.0-macos-arm64.tar.gz` / `.zip`（已发布） | 待 Windows 环境通过 `scripts/windows/pack.ps1` 构建发布 |
+| **原生悬浮内核** | Swift + AppKit + CoreGraphics (`AmbientOverlay.app`, ~527 KB) | Win32 C++17 + Direct2D + `UpdateLayeredWindow` (`agy-ambient-overlay.exe`, 静态 `/MT` 零运行库依赖) |
+| **输入框精准锁定** | macOS 辅助功能 (`AXUIElement` + `AXObserver`)，直连继承 Antigravity 授权 | Windows UI Automation (`IUIAutomation`)，**开箱即用、免额外系统隐私授权** |
+| **窗口防压底与穿透** | WindowServer `cgLayer = 1` (`normal + 1`) + `ignoresMouseEvents` | `WS_EX_LAYERED \| TRANSPARENT \| NOACTIVATE \| TOPMOST` + `SetWinEventHook` + `PerMonitorV2` DPI |
+| **系统适配** | macOS 13+ Apple Silicon、系统深浅色与 Reduce Motion | Windows 10/11 x64、高分屏缩放、`AppsUseLightTheme` 深浅色与系统动画设置 |
+| **共享插件层** | 共同使用 [`shared/config.js`](shared/config.js)、[`plugin/server.js`](plugin/server.js) 与 [`plugin/ui/studio.html`](plugin/ui/studio.html) | 同左（自动识别 `win32` / `darwin` 平台态） |
+
+## 核心特性（双平台对等）
 
 - **四套克制原生风季节预设 + 主题边框特效**
   - **冬日霜雪（`frost`）**：三层景深微雪、冰晶玻璃冻结边框、角落树枝状霜花与微型冰凌。
@@ -12,92 +24,109 @@
   - **夏夜萤火（`firefly`）**：暖金呼吸光晕边框、沿框停驻流萤（光标靠近轻盈惊起）与双轨游曳光尾。
   - **极简星尘（`stardust`）**：银蓝细丝边框、双星轨珠光流光与角落 4 芒星尘晶粒。
 - **精准锁定输入框 & 绝不串屏**
-  - 通过 macOS 官方辅助功能 API（`AXUIElement` + `AXObserver`）实时锁定 Antigravity 真实聊天输入框卡片，采用 CoreGraphics 圆角硬裁切蒙版（左右 `10pt` · 上方 `18pt` · 下方 `8pt`），切至设置 / 插件 / Ambient Studio 等无聊天框页面或切换其他应用/桌面空间时立即清空并隐匿（零像素绘制）。
-  - 悬浮窗运行于 WindowServer `cgLayer = 1`（`normal + 1`），点击输入框、多行换行或使用中文输入法时绝不被主窗口压底消失，同时严格位于浮动面板（`3`）、弹窗（`8`）、菜单栏（`24`）与输入法候选窗（`101+`）之下。
-  - 由 MCP 服务端以普通子进程直接启动（`detached: false`），直接继承已签名 `Antigravity.app` 的辅助功能授权，重编译升级也不会掉授权。
+  - 实时锁定 Antigravity 真实聊天输入框卡片，采用圆角硬裁切蒙版（左右 `10dp` · 上方 `18dp` · 下方 `8dp`），切至设置 / 插件 / Ambient Studio 等无聊天框页面或切换其他应用时立即清空并隐匿（零像素绘制）。
+  - 多点防遮挡检测兼容中文输入法候选条，多行打字换行时平滑跟随输入框高度而不重置当前粒子与堆积樱瓣。
 - **原生全屏「待机画布」独立页**
   - 内置 SEP-1865 MCP App 控制面板（侧边栏 `aux_pane` + 全局 `global` 视图），支持 4 套内置氛围底图与本地壁纸导入（PNG/JPG/WEBP/GIF/AVIF，上限 6 MiB），配合柔焦模糊、护眼压暗、极简光学时钟、季节粒子与沉浸隐藏——底图由原生 HTML/CSS 渲染于文字与时钟之下。
-- **零外部依赖**
-  - 原生 Swift 编译为单文件菜单栏伴侣 `AmbientOverlay.app`（`~527 KB`），Node.js MCP 服务端零 npm 依赖，响应 macOS「减弱动态效果（Reduce Motion）」。
 
-## 环境要求
+---
 
-- **macOS 13.0+**（推荐 Apple Silicon `arm64`）
-- **Google Antigravity 2.0** 桌面客户端
-- **Node.js ≥ 18**（运行零依赖 MCP 服务端）
-- 从源码编译需要 **Xcode Command Line Tools**（`xcode-select --install`，提供 `swiftc`）
+## 安装指南（按系统选择）
 
-## 快速安装
+前置条件（双平台通用）：**Google Antigravity 2.0** + **Node.js ≥ 18**。
 
-### 方式一：从源码克隆编译安装（推荐）
+### macOS 版 (`arm64`)
+
+#### 方式一：下载 GitHub Release 预编译包（免 `swiftc`）
+
+前往 [Releases](https://github.com/LaKrymira/agy-ambient/releases) 下载 `agy-ambient-v2.4.0-macos-arm64.tar.gz`（或 `.zip`）：
+
+```bash
+tar -xzf agy-ambient-v2.4.0-macos-arm64.tar.gz
+cd agy-ambient-v2.4.0-macos-arm64
+./install-release.sh
+```
+
+#### 方式二：从源码编译安装（需要 Xcode Command Line Tools）
 
 ```bash
 git clone https://github.com/LaKrymira/agy-ambient.git
 cd agy-ambient
-./scripts/install.sh
+./scripts/macos/install.sh   # 或兼容入口 ./scripts/install.sh
 ```
 
-`install.sh` 会自动探测本机 Node.js（≥ 18）、在临时目录编译并严格校验 `AmbientOverlay.app` 签名、运行 4 项单元与 MCP 端到端集成测试，最后规范部署至 `~/.gemini/config/plugins/agy-ambient/`。
+- **打包归档**：`./scripts/macos/pack.sh`（输出至 `dist/`）
+- **卸载**：`./scripts/macos/uninstall.sh`（加 `--purge-state` 连同本地配置一并移除）
 
-### 方式二：下载 GitHub Release 预编译包（无需 `swiftc`）
+---
 
-1. 前往 [Releases](https://github.com/LaKrymira/agy-ambient/releases) 下载最新 `agy-ambient-v*-macos-arm64.tar.gz`（或 `.zip`）及 `SHA256SUMS.txt`；
-2. 解压并运行安装脚本：
+### Windows 版 (`x64`)
 
-```bash
-tar -xzf agy-ambient-v2.3.1-macos-arm64.tar.gz
-cd agy-ambient-v2.3.1-macos-arm64
-./install-release.sh
+> 当前仓库已完整提供 Windows 原生 Win32 C++17 + Direct2D + UI Automation 源码与 PowerShell 安装/打包脚本（与 macOS 版独立分目录维护）；当前 Release 暂仅附带 macOS `arm64` 预编译包，Windows 端请在 Windows 10/11 环境按下方步骤编译安装或本地打包。
+
+#### 从源码编译安装（需要 Visual Studio Build Tools C++ 桌面开发工具集）
+
+在 **Developer PowerShell for VS** 中执行：
+
+```powershell
+git clone https://github.com/LaKrymira/agy-ambient.git
+cd agy-ambient
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\install.ps1
 ```
 
-### 启用与授权
+- **构建 Windows 预编译发布包**：`powershell -ExecutionPolicy Bypass -File .\scripts\windows\pack.ps1`（输出 `dist/agy-ambient-v2.4.0-windows-x64.zip` 及 `SHA256SUMS-windows.txt`）
+- **卸载**：`powershell -ExecutionPolicy Bypass -File .\scripts\windows\uninstall.ps1`（加 `-PurgeState` 连同本地配置一并移除）
+- **实时 UIA 诊断**：`& "$env:USERPROFILE\.gemini\config\plugins\agy-ambient\bin\agy-ambient-overlay.exe" --dump-uia`
+
+---
+
+### 在 Antigravity 中启用
 
 1. 打开 Antigravity，在左侧栏 **Plugins → Ambient Studio** 或侧边栏 **`+` → Ambient Studio** 打开控制面板；
-2. 点击 **启动悬浮特效**（若系统尚未对 Antigravity 开启辅助功能权限，按面板引导在 **系统设置 → 隐私与安全性 → 辅助功能** 中勾选 **Antigravity** 即可）；
-3. 可切换至顶栏 **待机画布** 标签页设置自定义本地壁纸并开启沉浸待机画面。
-
-## 本地打包与卸载
-
-```bash
-# 生成带预编译二进制与 SHA-256 校验的 Release 归档（输出至 dist/）
-./scripts/pack.sh
-
-# 优雅停止悬浮伴侣并移除插件（保留用户配置与已上传壁纸）
-./scripts/uninstall.sh
-
-# 如需连同本地配置与状态目录一并清理
-./scripts/uninstall.sh --purge-state
-```
+2. 点击 **启动悬浮特效**：
+   - **macOS**：自动继承 Antigravity 辅助功能权限（如尚未勾选，按面板引导在「系统设置 → 隐私与安全性 → 辅助功能」勾选 **Antigravity** 即可）；
+   - **Windows**：UI Automation 自动就绪，无需额外系统隐私授权；
+3. 切换至顶栏 **待机画布** 标签页可设置自定义本地壁纸并开启沉浸待机画面。
 
 ## 项目结构
 
 ```text
 agy-ambient/
 ├── overlay/
-│   ├── Sources/
-│   │   ├── AccessibilityTracker.swift # macOS 辅助功能（AXUIElement）精准锁定输入框卡片与非聊天页自动隐匿
-│   │   ├── AppMain.swift              # NSApplication 入口、cgLayer=1 层级管理、菜单栏控制、command.json 指令消费与 --dump-ax 诊断
-│   │   ├── Config.swift               # Schema v2 配置/状态模型、热校准 axHints 与目录监听
-│   │   ├── ParticleEngine.swift       # 四套粒子物理引擎、CoreGraphics 硬裁切紧贴文本框粒子带与四套主题边框特效
-│   │   └── WindowTracker.swift        # Antigravity 主窗口几何与窗口编号追踪
-│   └── build.sh                       # 编译并签名 macOS 标准菜单栏应用包 AmbientOverlay.app（不链接 CoreImage）
+│   ├── macos/                         # macOS 原生 Swift 悬浮伴侣（AXUIElement + CoreGraphics）
+│   │   ├── Sources/
+│   │   │   ├── AccessibilityTracker.swift
+│   │   │   ├── AppMain.swift
+│   │   │   ├── Config.swift
+│   │   │   ├── ParticleEngine.swift
+│   │   │   └── WindowTracker.swift
+│   │   └── build.sh
+│   └── windows/                       # Windows 原生 Win32 C++17 悬浮伴侣（IUIAutomation + Direct2D）
+│       ├── src/
+│       │   ├── AppMain.cpp
+│       │   ├── Config.hpp / Config.cpp
+│       │   ├── ParticleEngine.hpp / ParticleEngine.cpp
+│       │   ├── UIATracker.hpp / UIATracker.cpp
+│       │   └── WindowTracker.hpp / WindowTracker.cpp
+│       ├── app.manifest               # PerMonitorV2 高分屏清单
+│       └── build.ps1                  # MSVC cl.exe 静态 /MT 编译脚本
 ├── shared/
-│   └── config.js                      # Node.js 共享配置规范化、原子写入与本地底图安全编码
+│   └── config.js                      # 跨平台配置规范化、原子写入与本地底图安全编码
 ├── plugin/
-│   ├── plugin.json                    # 官方插件清单
-│   ├── mcp_config.json                # MCP Stdio 服务端声明（挂载为 agy-ambient_ui）
-│   ├── server.js                      # 零依赖 Node.js MCP Server（含直连子进程启停与图床编码）
+│   ├── plugin.json                    # 官方插件清单（v2.4.0）
+│   ├── mcp_config.json                # 通用 MCP Stdio 服务端声明（挂载为 agy-ambient_ui）
+│   ├── server.js                      # 零依赖跨平台 Node.js MCP Server（darwin / win32 自动适配）
 │   ├── ui/studio.html                 # 单文件 Apple 质感 MCP App（输入框特效工坊 + 原生全屏待机画布）
 │   ├── assets/logo.svg                # 明暗双主题自适应矢量图标
 │   ├── skills/ambient-effects/SKILL.md
 │   └── README.md
 ├── scripts/
-│   ├── install.sh                     # 自动探测 Node.js、编译 Swift、运行验收测试并部署至 ~/.gemini/config/plugins/agy-ambient/
-│   ├── pack.sh                        # 打包生成 macOS Release 归档（.tar.gz / .zip / SHA256SUMS.txt）并做解压签名冒烟验证
-│   └── uninstall.sh                   # 优雅停止悬浮层并彻底移除插件目录（零系统残留）
+│   ├── macos/                         # macOS 安装 / 打包 / 卸载脚本
+│   ├── windows/                       # Windows 安装 / 打包 / 卸载 PowerShell 脚本
+│   └── install.sh / pack.sh / uninstall.sh  # macOS 兼容转发入口
 ├── tests/
 │   ├── config.test.js                 # 共享配置与图片校验单测
-│   └── server.test.js                 # 真实 stdio JSON-RPC 2.0 与 Swift 启停端到端测试
+│   └── server.test.js                 # 跨平台真实 stdio JSON-RPC 2.0 与原生伴侣启停端到端测试
 ├── LICENSE                            # MIT License
 └── README.md
 ```
@@ -107,6 +136,16 @@ agy-ambient/
 基于 [MIT License](LICENSE) 开源。
 
 ## 更新记录
+
+### 2026-12-16（v2.4.0：双平台目录区分、新增 Windows 原生源码与发布 macOS v2.4.0 归档）
+- **更新内容**：
+  1. **仓库双平台清晰分层**：将原有 macOS Swift 伴侣与脚本归位至 `overlay/macos/` 与 `scripts/macos/`（保留根 `scripts/*.sh` 兼容入口），新增独立的 Windows 原生源码目录 `overlay/windows/` 与 PowerShell 脚本目录 `scripts/windows/`。
+  2. **编写 Windows 原生 Win32 C++17 悬浮伴侣源码（`overlay/windows/`）**：零第三方库设计（MSVC 静态 CRT `/MT`），涵盖 `PerMonitorV2` 高分屏感知、`DWMWA_EXTENDED_FRAME_BOUNDS` 窗口追踪、`SetWinEventHook` 前景/最小化/移动监听、`IUIAutomation` MTA 后台三策略输入框卡片锁定与多点防遮挡、`Direct2D` (`ID2D1DCRenderTarget` + `UpdateLayeredWindow`) 四套粒子与主题边框特效、系统托盘菜单及 `--self-check` / `--dump-uia`（待在 Windows 环境编译实测）。
+  3. **升级跨平台共享层并发布 macOS `v2.4.0` 预编译包**：`shared/config.js` 增加 Windows 原子写入重试；`plugin/server.js`、`plugin/ui/studio.html` 与 `tests/server.test.js` 自动识别 `darwin` / `win32`；本机打包验收并发布 GitHub Release `v2.4.0`（附带 `agy-ambient-v2.4.0-macos-arm64.tar.gz`、`.zip` 与 `SHA256SUMS.txt`）。
+- **实现方法或所使用的工具**：
+  - 使用 C++17 + Windows SDK 接口编写 `overlay/windows/src/*.{hpp,cpp}`、`app.manifest`、`build.ps1` 与 `scripts/windows/{install,pack,uninstall}.ps1`；
+  - 在 macOS 本机通过 `./scripts/macos/pack.sh` 完成 Swift 暂存编译（527 KB `arm64`，零警告、`codesign --verify --deep --strict` 通过）、`node --test` 4/4 全量验收及双格式解压 `--self-check` 冒烟校验；
+  - 使用 `git` 与 GitHub CLI（`gh release create`、`gh repo edit`）完成 `main`、`v2.4.0` 标签推送及 macOS `arm64` Release 资产发布。
 
 ### 2026-12-11（v2.3.1 开源打包与 GitHub 发布）
 - **更新内容**：
@@ -150,30 +189,16 @@ agy-ambient/
 
 ### 2026-12-10（v2.1.0：四套输入框主题边框特效与外层圆角卡片自动包裹）
 - **更新内容**：
-  1. **新增四套输入框主题边框特效（与季节预设联动，支持开关与强度微调）**：
-     - **冬日霜雪（`frost`）**：多层冰蓝玻璃冻结光晕边框、四角加厚的有机霜花结冰层、36 簇树枝状冰晶霜花（鼠标靠近泛冷光微闪）与底角微冰凌；
-     - **樱吹雪（`sakura`）**：淡绯柔光边框与**实时飘落堆积物理系统**——飘落的樱花瓣触碰输入框上沿后会真实落定并层叠堆积在边角与顶沿；当鼠标微风快速扫过堆积区时，花瓣会被吹散重新起舞飞入空中，随后由新飘落的花瓣缓缓补齐；
-     - **夏夜萤火（`firefly`）**：暖金呼吸光晕边框、14 枚沿框停驻流萤（光标靠近轻盈惊起）及 2 枚反向沿圆角边框游曳的拖尾流萤；
-     - **极简星尘（`stardust`）**：银蓝细丝边框、2 道反向匀速掠过的珠光星轨流光及角落 4 芒星芒晶粒。
-  2. **升级输入框外层卡片识别**：将 `AccessibilityTracker.swift` 的父容器向上查找层级由 3 层扩展至 7 层并增加标准卡片兜底计算，确保边框特效完整包裹含底部工具栏在内的整张 Antigravity 圆角输入框卡片，不横穿发送栏。
-  3. **同步 Ambient Studio v2.1 控制与预览**：在 `shared/config.js`、`Config.swift`、`server.js` 与菜单栏新增 `borderEffect` / `borderEffectStrength` 配置与开关，并在 `studio.html` 实时预览画布同步绘制四套主题边框效果。
+  1. **新增四套输入框主题边框特效（与季节预设联动，支持开关与强度微调）**：冬日霜雪（冰蓝玻璃冻结边框、四角加厚有机霜花、36 簇树枝状冰晶霜花与底角微冰凌）、樱吹雪（实时飘落堆积与鼠标微风吹散）、夏夜萤火（暖金呼吸光晕边框、14 枚停驻流萤与 2 枚反向拖尾游曳流萤）、极简星尘（银蓝细丝边框、双星轨流光与角落 4 芒星芒晶粒）。
+  2. **升级输入框外层卡片识别**：将 `AccessibilityTracker.swift` 的父容器向上查找层级由 3 层扩展至 7 层，确保边框特效完整包裹含底部工具栏在内的整张圆角输入框卡片。
+  3. **同步 Ambient Studio v2.1 控制与预览**：新增 `borderEffect` / `borderEffectStrength` 配置并在实时预览画布同步绘制四套主题边框效果。
 - **实现方法或所使用的工具**：
-  - 在 Swift `ParticleEngine.swift` 实现圆角矩形参数化周长采样 `roundedRectPerimeterPoint`、多层 CoreGraphics 霜花/冰凌/圆角星轨绘制，以及 `BorderSakuraPetal` 堆积与鼠标微风吹散、`BorderFirefly` 停驻惊起物理状态机；
-  - 使用 Apple Swift `6.3.2` 重新编译打包 `AmbientOverlay.app`（543 KB `arm64` 主二进制，零警告，`codesign` 保留 `com.agy-ambient.overlay` 标识），通过 `scripts/install.sh`（`ditto` 部署）完成 `node --test` 4/4 全量验收与 `--self-check`（`accessibilityGranted: true` 保持生效）。
+  - 在 Swift `ParticleEngine.swift` 实现圆角矩形参数化周长采样 `roundedRectPerimeterPoint` 与交互式物理状态机，经 `scripts/install.sh` 编译签名并通过 `node --test` 4/4 验收。
 
 ### 2026-12-10（v2.0.0：辅助功能精准锁定输入框、层级修复与新对话空白页自定义底图）
-- **更新内容**：
-  1. **修复非聊天界面特效残留与窗口层级越界**：将悬浮窗由 `.floating` + `.canJoinAllSpaces` 改为 `.normal` + `order(.above, relativeTo: targetWindowNumber)` + `[.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]`，杜绝遮挡应用菜单/弹窗及跨桌面空间串屏；新增 `AccessibilityTracker.swift`，通过 macOS 官方辅助功能 API（`AXUIElement` + `AXObserver` + `AXManualAccessibility`）实时锁定 Antigravity 聊天输入框坐标，切到设置/插件/Ambient Studio 等无聊天框界面自动淡出并暂停渲染（0% 渲染开销），侧栏展开时粒子带自动收缩紧贴文本框。
-  2. **打包标准 `.app` 应用包支持稳定授权**：将伴侣封装为 `plugin/bin/AmbientOverlay.app`（`CFBundleIdentifier = com.agy-ambient.overlay`，`LSUIElement = true`，ad-hoc 签名），由 MCP 服务端通过 `/usr/bin/open -g -n -a` 经 LaunchServices 启动，使 macOS TCC 权限归属清晰指向 `Ambient Studio Overlay`；支持通过 `config.json` 中的 `axHints` 热校准匹配参数与 `--dump-ax` 诊断。
-  3. **落地「方案 B」新对话空白待机页自动自定义底图**：新增新对话空白页识别与圆角羽化镂空渲染引擎，避开左侧栏、顶部栏与右侧辅助栏，在空白画布自动铺开用户自定义图片（柔焦模糊、压暗护眼、可选极简时钟与季节粒子），同时对聊天输入框区域执行圆角镂空保持 100% 原生清晰锐利；在 Ambient Studio 首屏新增「辅助功能授权状态卡」与「自定义待机底图」快捷卡片（支持 6 MiB 本地选图/路径导入及「主窗预览 8 秒」一键实机预览）。
-- **实现方法或所使用的工具**：
-  - 使用 Apple Swift `6.3.2`（新增链接 `ApplicationServices` 框架，使用 `AXUIElement`、`AXObserver`、`CGContext` 透明图层 `.clear` 圆角镂空与 `CoreImage` 高斯模糊）编译并通过 `codesign` 打包 `AmbientOverlay.app`（501 KB `arm64` 主二进制，零警告）；
-  - 升级 `shared/config.js`（Schema v2 与 v1 自动向后兼容迁移）、`plugin/server.js`（`.app` LaunchServices 启动、`command.json` 单次指令通道与 6 MiB 上传上限）与 `plugin/ui/studio.html`（CSP 合规单文件前端）；
-  - 使用 `scripts/install.sh`（`ditto` 保留签名部署）和 `node --test` 完成 4/4 单元测试与真实 stdio MCP + `AmbientOverlay.app` 生命周期端到端验收，并执行 `--self-check` 验证通过。
+- **更新内容**：新增 `AccessibilityTracker.swift` 通过 macOS 官方辅助功能 API 精准锁定聊天输入框并在非聊天界面自动隐匿；封装 `AmbientOverlay.app` 标准菜单栏应用包；支持 `axHints` 热校准与 `--dump-ax` 诊断。
+- **实现方法或所使用的工具**：链接 `ApplicationServices` 框架编译签名 `AmbientOverlay.app`，升级 Schema v2 配置模型与 MCP App 界面并通过 `node --test` 全量验收。
 
 ### 2026-12-10（v1.0.0）
-- **更新内容**：初始构建 `agy-ambient v1.0.0`，包含 macOS 原生 Swift 零侵入鼠标穿透粒子悬浮层（冬日霜雪 / 樱吹雪 / 夏夜萤火 / 极简星尘、光标微风、输入框聚焦带柔和渐隐、可选空闲待机幕布）与 Antigravity 原生 MCP App 插件（`aux_pane` 侧边栏控制台 + `global` 全屏待机底图画布 + `ambient-effects` 对话控制技能）。
-- **实现方法或所使用的工具**：
-  - 使用本机 Apple Swift `6.3.2`（`AppKit` + `CoreGraphics` + `CoreImage` + `QuartzCore`）编译原生 `arm64` 悬浮层二进制 `agy-ambient-overlay`；
-  - 使用本机 Node.js 实现零外部依赖 SEP-1865 MCP App Stdio 服务端与自包含单文件 HTML/Canvas 前端；
-  - 通过原子 JSON 文件 + `DispatchSource` 文件监听实现毫秒级跨进程配置热同步，并通过 `node --test` 完成配置校验、MCP 协议握手与真实进程启停验收。
+- **更新内容**：初始构建 `agy-ambient v1.0.0`，包含 macOS 原生 Swift 零侵入鼠标穿透粒子悬浮层（冬日霜雪 / 樱吹雪 / 夏夜萤火 / 极简星尘、光标微风）与 Antigravity 原生 MCP App 插件（侧边栏控制台 + 全屏待机底图画布 + `ambient-effects` 对话控制技能）。
+- **实现方法或所使用的工具**：使用 Apple Swift 与零外部依赖 Node.js 实现 SEP-1865 MCP App 服务端与单文件 HTML/Canvas 前端，通过原子 JSON 文件实现毫秒级热同步并通过 `node --test` 验收。

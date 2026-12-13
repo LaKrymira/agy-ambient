@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 final class OverlayAppController: NSObject, NSApplicationDelegate {
-    private let version = "2.3.1"
+    private let version = "2.4.0"
     private let store: StateStore
     private let tracker = AntigravityWindowTracker()
     private let axTracker = AccessibilityTracker()
@@ -325,7 +325,7 @@ final class OverlayAppController: NSObject, NSApplicationDelegate {
 
         let menu = NSMenu()
 
-        headerItem = NSMenuItem(title: "Ambient Studio v2.3 · 等待 Antigravity", action: nil, keyEquivalent: "")
+        headerItem = NSMenuItem(title: "Ambient Studio v2.4 · 等待 Antigravity", action: nil, keyEquivalent: "")
         headerItem.isEnabled = false
         menu.addItem(headerItem)
 
@@ -623,7 +623,7 @@ struct AmbientOverlayEntry {
 
             var info: [String: Any] = [
                 "ok": true,
-                "version": "2.3.1",
+                "version": "2.4.0",
                 "preset": cfg.preset,
                 "scope": cfg.scope,
                 "accessibilityGranted": trusted,

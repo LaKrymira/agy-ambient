@@ -127,7 +127,7 @@ function defaultStateDir() {
 function expandHome(rawPath) {
   if (!rawPath) return "";
   if (rawPath === "~") return os.homedir();
-  if (rawPath.startsWith("~/")) {
+  if (rawPath.startsWith("~/") || rawPath.startsWith("~\\")) {
     return path.join(os.homedir(), rawPath.slice(2));
   }
   return rawPath;
@@ -299,7 +299,26 @@ function writeJsonAtomic(filePath, data) {
   const tmpPath = `${filePath}.tmp.${process.pid}.${Math.random().toString(16).slice(2, 8)}`;
   const body = `${JSON.stringify(data, null, 2)}\n`;
   fs.writeFileSync(tmpPath, body, { encoding: "utf8", mode: 0o600 });
-  fs.renameSync(tmpPath, filePath);
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      fs.renameSync(tmpPath, filePath);
+      return;
+    } catch (err) {
+      const code = err && /** @type {any} */ (err).code;
+      if (process.platform === "win32" && (code === "EPERM" || code === "EBUSY" || code === "EACCES") && attempt < 3) {
+        const waitUntil = Date.now() + 12 * (attempt + 1);
+        while (Date.now() < waitUntil) { /* brief spin for Windows file handle release */ }
+        continue;
+      }
+      if (process.platform === "win32") {
+        fs.copyFileSync(tmpPath, filePath);
+        try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+        return;
+      }
+      try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+      throw err;
+    }
+  }
 }
 
 /** @param {string} [stateDir] */

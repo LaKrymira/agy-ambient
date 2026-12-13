@@ -11,6 +11,12 @@
 dist/
 plugin/bin/AmbientOverlay.app/
 plugin/bin/agy-ambient-overlay
+plugin/bin/agy-ambient-overlay.exe
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
 
 # Local runtime logs & temporary files
 *.log

@@ -2,17 +2,19 @@
 "use strict";
 
 /**
- * Antigravity Ambient Studio MCP App Stdio Server v2.3 (Zero External Dependencies).
+ * Antigravity Ambient Studio MCP App Stdio Server v2.4 (Zero External Dependencies).
  *
  * Implements SEP-1865 (`io.modelcontextprotocol/ui`) + Antigravity entrypoints
- * (`aux_pane` & `global`) and launches the native macOS Swift overlay directly
- * as a child of the Antigravity host process so macOS TCC Accessibility trust
- * inherits cleanly from the signed Antigravity.app bundle across rebuilds.
+ * (`aux_pane` & `global`) and launches the native desktop overlay companion
+ * (`AmbientOverlay.app` on macOS, `agy-ambient-overlay.exe` on Windows) directly
+ * as a child of the Antigravity host process.
  */
 
 const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
+
+const IS_WIN = process.platform === "win32";
 
 function loadConfigModule() {
   const packaged = path.join(__dirname, "shared", "config.js");
@@ -28,7 +30,7 @@ const Config = loadConfigModule();
 
 const APP_RESOURCE_URI = "ui://agy-ambient/studio.html";
 const APP_MIME_TYPE = "text/html;profile=mcp-app";
-const SERVER_VERSION = "2.3.1";
+const SERVER_VERSION = "2.4.0";
 const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   "2025-11-25",
   "2025-06-18",
@@ -54,10 +56,34 @@ function isPidAlive(pid) {
 }
 
 /**
- * Locate the compiled native macOS Swift overlay executable inside the canonical .app bundle.
+ * Locate the compiled native desktop overlay executable for the active platform
+ * (`AmbientOverlay.app` on macOS, `agy-ambient-overlay.exe` on Windows).
  * @param {string} [overridePath]
  */
 function resolveOverlayTarget(overridePath) {
+  if (IS_WIN) {
+    const winCandidates = [
+      overridePath,
+      process.env.AGY_AMBIENT_OVERLAY_BIN,
+      path.join(__dirname, "bin", "agy-ambient-overlay.exe"),
+      path.join(__dirname, "..", "plugin", "bin", "agy-ambient-overlay.exe"),
+    ].filter(Boolean);
+
+    for (const c of winCandidates) {
+      if (!c) continue;
+      if (fs.existsSync(c)) {
+        return { isAppBundle: false, bundlePath: null, executablePath: c, exists: true };
+      }
+    }
+
+    return {
+      isAppBundle: false,
+      bundlePath: null,
+      executablePath: path.join(__dirname, "bin", "agy-ambient-overlay.exe"),
+      exists: false,
+    };
+  }
+
   const candidates = [
     overridePath,
     process.env.AGY_AMBIENT_OVERLAY_BIN,
@@ -139,6 +165,7 @@ function createAmbientMcpServer(opts = {}) {
     return {
       running: alive,
       pid: alive ? pid : null,
+      platform: process.platform,
       version: statusMatchesLive ? (rawStatus.version || SERVER_VERSION) : SERVER_VERSION,
       attached: statusMatchesLive ? Boolean(rawStatus.attached) : false,
       visible: statusMatchesLive ? Boolean(rawStatus.visible) : false,
@@ -149,7 +176,7 @@ function createAmbientMcpServer(opts = {}) {
       geometrySource: statusMatchesLive ? String(rawStatus.geometrySource || "none") : "none",
       composerBounds: statusMatchesLive ? (rawStatus.composerBounds || null) : null,
       editableBounds: statusMatchesLive ? (rawStatus.editableBounds || null) : null,
-      axSummary: statusMatchesLive ? String(rawStatus.axSummary || "") : (alive ? "正在检测辅助功能状态…" : "悬浮伴侣未启动"),
+      axSummary: statusMatchesLive ? String(rawStatus.axSummary || "") : (alive ? (IS_WIN ? "正在初始化 Windows UI Automation…" : "正在检测辅助功能状态…") : "悬浮伴侣未启动"),
       axDebugSample: statusMatchesLive && Array.isArray(rawStatus.axDebugSample) ? rawStatus.axDebugSample : [],
       reduceMotionActive: statusMatchesLive ? Boolean(rawStatus.reduceMotionActive) : false,
       windowBounds: statusMatchesLive ? (rawStatus.windowBounds || null) : null,
@@ -208,11 +235,12 @@ function createAmbientMcpServer(opts = {}) {
     let childPid = 0;
 
     try {
-      // Launch the executable inside AmbientOverlay.app directly with `detached: false` + `unref()`.
-      // Keeping it in the ordinary child process chain preserves macOS TCC Responsible Process
-      // inheritance from the signed Antigravity.app host so Accessibility trust survives rebuilds.
+      // Launch the native overlay executable directly with `detached: false` + `unref()`.
+      // On macOS this preserves TCC Responsible Process inheritance from Antigravity.app;
+      // on Windows `windowsHide: true` suppresses any console window flash.
       const child = spawn(target.executablePath, [`--state-dir=${stateDir}`, ...extraArgs], {
         detached: false,
+        windowsHide: true,
         stdio: logFd >= 0 ? ["ignore", logFd, logFd] : "ignore",
         env: { ...process.env, AGY_AMBIENT_STATE_DIR: stateDir },
       });
@@ -287,19 +315,39 @@ function createAmbientMcpServer(opts = {}) {
       return { ok: true, action: "stop", alreadyStopped: true, overlay: readOverlayStatus() };
     }
 
-    try {
-      process.kill(current.pid, "SIGTERM");
-    } catch { /* ignore */ }
+    if (IS_WIN) {
+      // Request clean shutdown via command.json first so Windows removes the tray icon gracefully.
+      try {
+        writeOverlayCommand("shutdown");
+      } catch { /* ignore */ }
+      const gracefulDeadline = Date.now() + 1100;
+      while (Date.now() < gracefulDeadline) {
+        await sleep(70);
+        if (!isPidAlive(current.pid)) break;
+      }
+      if (isPidAlive(current.pid)) {
+        try { process.kill(current.pid); } catch { /* ignore */ }
+        const killDeadline = Date.now() + 700;
+        while (Date.now() < killDeadline) {
+          await sleep(70);
+          if (!isPidAlive(current.pid)) break;
+        }
+      }
+    } else {
+      try {
+        process.kill(current.pid, "SIGTERM");
+      } catch { /* ignore */ }
 
-    const deadline = Date.now() + 1400;
-    while (Date.now() < deadline) {
-      await sleep(70);
-      if (!isPidAlive(current.pid)) break;
-    }
+      const deadline = Date.now() + 1400;
+      while (Date.now() < deadline) {
+        await sleep(70);
+        if (!isPidAlive(current.pid)) break;
+      }
 
-    if (isPidAlive(current.pid)) {
-      try { process.kill(current.pid, "SIGKILL"); } catch { /* ignore */ }
-      await sleep(80);
+      if (isPidAlive(current.pid)) {
+        try { process.kill(current.pid, "SIGKILL"); } catch { /* ignore */ }
+        await sleep(80);
+      }
     }
 
     if (fs.existsSync(paths.pidPath)) {
@@ -323,6 +371,14 @@ function createAmbientMcpServer(opts = {}) {
         };
       }
       status = started.overlay;
+    }
+    if (IS_WIN) {
+      return {
+        ok: true,
+        action: openSettingsOnly ? "open_accessibility_settings" : "request_accessibility",
+        note: "Windows UI Automation 无需额外系统隐私授权，启动伴侣后即自动生效。",
+        overlay: readOverlayStatus(),
+      };
     }
     writeOverlayCommand(openSettingsOnly ? "openAccessibilitySettings" : "requestAccessibility");
     await sleep(220);
@@ -353,6 +409,7 @@ function createAmbientMcpServer(opts = {}) {
 
     return {
       version: SERVER_VERSION,
+      platform: process.platform,
       stateDir,
       config,
       overlay,
@@ -374,18 +431,20 @@ function createAmbientMcpServer(opts = {}) {
       : "未启动";
     let axLabel;
     if (!o.running) {
-      axLabel = "悬浮层未启动（启动后实时检测）";
+      axLabel = IS_WIN ? "悬浮层未启动（启动后自动启用 Windows UIA 锁定）" : "悬浮层未启动（启动后实时检测）";
     } else if (o.accessibilityGranted === true) {
-      axLabel = `已授权（页面态：${o.pageMode} · 几何源：${o.geometrySource}${o.axSummary ? ` · ${o.axSummary}` : ""}）`;
+      axLabel = `${IS_WIN ? "Windows UIA 已就绪" : "已授权"}（页面态：${o.pageMode} · 几何源：${o.geometrySource}${o.axSummary ? ` · ${o.axSummary}` : ""}）`;
     } else if (o.accessibilityGranted === false) {
-      axLabel = "待授权（请在「系统设置 → 隐私与安全性 → 辅助功能」勾选 Antigravity）";
+      axLabel = IS_WIN
+        ? "UI Automation 初始化失败（请检查 overlay.log）"
+        : "待授权（请在「系统设置 → 隐私与安全性 → 辅助功能」勾选 Antigravity）";
     } else {
       axLabel = "检测中…";
     }
     return [
-      `Ambient Studio v${SERVER_VERSION}`,
+      `Ambient Studio v${SERVER_VERSION} (${IS_WIN ? "Windows" : "macOS"})`,
       `悬浮特效层：${statusLabel} | 总开关：${c.enabled ? "开启" : "暂停"}`,
-      `辅助功能追踪：${axLabel}`,
+      `${IS_WIN ? "UI Automation 追踪" : "辅助功能追踪"}：${axLabel}`,
       `当前预设：${presetLabel} | 作用范围：${scopeLabel}`,
       `参数：密度 ${Math.round(c.density * 100)}% · 速度 ${Math.round(c.speed * 100)}% · 透明度 ${Math.round(c.opacity * 100)}% · 边框特效 ${c.borderEffect ? `${Math.round((c.borderEffectStrength ?? 0.78) * 100)}%` : "关"} · 光标微风 ${c.cursorBreeze ? "开" : "关"}`,
       `待机画布底图（原生独立页）：${c.standby.customImagePath ? path.basename(c.standby.customImagePath) : c.standby.backdropPreset} | 极简时钟：${c.standby.showClock ? "开" : "关"}`,
@@ -547,8 +606,8 @@ function createAmbientMcpServer(opts = {}) {
     },
     {
       name: "ambient_control_overlay",
-      title: "Control macOS Overlay",
-      description: "Start, stop, restart, inspect status, request macOS Accessibility permission, or open Accessibility settings for the composer-bound macOS overlay companion.",
+      title: "Control Desktop Overlay",
+      description: "Start, stop, restart, inspect status, request macOS Accessibility permission, or open Accessibility settings for the composer-bound desktop overlay companion (macOS & Windows).",
       inputSchema: {
         type: "object",
         properties: {
