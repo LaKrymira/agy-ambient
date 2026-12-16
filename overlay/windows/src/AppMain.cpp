@@ -564,6 +564,8 @@ int runSelfCheckOrDump(const std::wstring& stateDir, bool dumpUia) {
     return 0;
 }
 
+} // namespace
+
 } // namespace agy
 
 int wmain(int argc, wchar_t** argv) {
