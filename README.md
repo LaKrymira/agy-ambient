@@ -9,8 +9,8 @@
 | 维度 | macOS 版 (`arm64`) | Windows 版 (`x64`) |
 | :--- | :--- | :--- |
 | **源码目录** | [`overlay/macos/`](overlay/macos) + [`scripts/macos/`](scripts/macos) | [`overlay/windows/`](overlay/windows) + [`scripts/windows/`](scripts/windows) |
-| **GitHub Release 预编译包** | `agy-ambient-v2.4.0-macos-arm64.tar.gz` / `.zip`（已发布） | 待 Windows 环境通过 `scripts/windows/pack.ps1` 构建发布 |
-| **原生悬浮内核** | Swift + AppKit + CoreGraphics (`AmbientOverlay.app`, ~527 KB) | Win32 C++17 + Direct2D + `UpdateLayeredWindow` (`agy-ambient-overlay.exe`, 静态 `/MT` 零运行库依赖) |
+| **GitHub Release 预编译包** | `agy-ambient-v2.4.0-macos-arm64.tar.gz` / `.zip`（已发布） | `agy-ambient-v2.4.0-windows-x64.zip`（已通过 GitHub Actions MSVC x64 编译与 4/4 测试发布） |
+| **原生悬浮内核** | Swift + AppKit + CoreGraphics (`AmbientOverlay.app`, ~527 KB) | Win32 C++17 + Direct2D + `UpdateLayeredWindow` (`agy-ambient-overlay.exe`, ~500 KB，静态 `/MT` 零运行库依赖) |
 | **输入框精准锁定** | macOS 辅助功能 (`AXUIElement` + `AXObserver`)，直连继承 Antigravity 授权 | Windows UI Automation (`IUIAutomation`)，**开箱即用、免额外系统隐私授权** |
 | **窗口防压底与穿透** | WindowServer `cgLayer = 1` (`normal + 1`) + `ignoresMouseEvents` | `WS_EX_LAYERED \| TRANSPARENT \| NOACTIVATE \| TOPMOST` + `SetWinEventHook` + `PerMonitorV2` DPI |
 | **系统适配** | macOS 13+ Apple Silicon、系统深浅色与 Reduce Motion | Windows 10/11 x64、高分屏缩放、`AppsUseLightTheme` 深浅色与系统动画设置 |
@@ -62,11 +62,17 @@ cd agy-ambient
 
 ### Windows 版 (`x64`)
 
-> 当前仓库已完整提供 Windows 原生 Win32 C++17 + Direct2D + UI Automation 源码与 PowerShell 安装/打包脚本（与 macOS 版独立分目录维护）；当前 Release 暂仅附带 macOS `arm64` 预编译包，Windows 端请在 Windows 10/11 环境按下方步骤编译安装或本地打包。
+#### 方式一：下载 GitHub Release 预编译包（推荐 · 免 C++ 编译器）
 
-#### 从源码编译安装（需要 Visual Studio Build Tools C++ 桌面开发工具集）
+前往 [Releases](https://github.com/LaKrymira/agy-ambient/releases) 下载 `agy-ambient-v2.4.0-windows-x64.zip`，解压后在解压目录打开 PowerShell 执行：
 
-在 **Developer PowerShell for VS** 中执行：
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-release.ps1
+```
+
+#### 方式二：从源码编译安装（需要 Visual Studio Build Tools C++ 桌面开发工具集）
+
+在 PowerShell 中执行（`build.ps1` 会自动通过 `vswhere.exe` 定位并加载 Visual Studio x64 编译环境）：
 
 ```powershell
 git clone https://github.com/LaKrymira/agy-ambient.git
@@ -127,6 +133,9 @@ agy-ambient/
 ├── tests/
 │   ├── config.test.js                 # 共享配置与图片校验单测
 │   └── server.test.js                 # 跨平台真实 stdio JSON-RPC 2.0 与原生伴侣启停端到端测试
+├── .github/
+│   └── workflows/
+│       └── ci-release.yml             # GitHub Actions 双平台 CI（macos-latest + windows-latest）与自动 Release 发布
 ├── LICENSE                            # MIT License
 └── README.md
 ```
@@ -136,6 +145,15 @@ agy-ambient/
 基于 [MIT License](LICENSE) 开源。
 
 ## 更新记录
+
+### 2026-12-16（v2.4.0 补齐 Windows x64 预编译版与双平台 GitHub Actions CI/Release）
+- **更新内容**：
+  1. **新增双平台 GitHub Actions 构建与发布流水线（`.github/workflows/ci-release.yml`）**：并行在 `macos-latest` (`arm64`) 与 `windows-latest` (`x64`) 上编译、运行 4/4 全量集成测试、打包预编译归档、并对免编译安装脚本（`install-release.sh` / `install-release.ps1`）执行独立目录端到端冒烟验收；推送 `v*` 标签时自动合并统一 `SHA256SUMS.txt` 并更新 GitHub Release。
+  2. **修复 Windows 实机 CI 暴露的编译与 COM 生命周期问题**：闭合 `AppMain.cpp` 匿名命名空间花括号并在 `Config.hpp` 中保护 `NOMINMAX`/`WIN32_LEAN_AND_MEAN` 宏重定义，实现 MSVC `/W4` **0 警告 0 报错** 编译出 `500 KB` 静态 `/MT` `agy-ambient-overlay.exe`；引入 RAII `ComMtaScope` 修复 `UIATracker.cpp` 中 `CoUninitialize()` 早于 `ComPtr<IUIAutomation>` 释放导致 `--self-check` 退出访问冲突（`0xC0000005`）的缺陷。
+  3. **加固 Windows 构建与安装脚本并发布双平台 Release `v2.4.0`**：`overlay/windows/build.ps1` 新增 `vswhere.exe` + `Enter-VsDevShell` 自动定位 VS x64 工具链并修复 `/Fo:` 含空格路径尾斜杠转义；`scripts/windows/{install,pack,uninstall}.ps1` 改用空安全的 PID 读取与原生无 BOM UTF-8 `mcp_config.json` 写入；清理 `tests/server.test.js` 请求超时定时器句柄（测试耗时由 12.5s 降至 <0.7s）；正式补齐并发布 `agy-ambient-v2.4.0-windows-x64.zip` 至 GitHub Release `v2.4.0`。
+- **实现方法或所使用的工具**：
+  - 使用 GitHub Actions `windows-latest`（MSVC `cl.exe /std:c++17 /O2 /MT /W4` + `mt.exe` + Windows PowerShell 5.1）与 `macos-latest`（Swift + `codesign`）完成双平台自动化编译、4/4 `node --test` 集成测试、`--self-check` 与免编译安装器实测验收；
+  - 使用 `git` 与 GitHub CLI（`gh run view`、`gh api`、`gh release view`）追踪修复全部 CI 缺陷并发布双平台统一 Release 资产与校验和。
 
 ### 2026-12-16（v2.4.0：双平台目录区分、新增 Windows 原生源码与发布 macOS v2.4.0 归档）
 - **更新内容**：

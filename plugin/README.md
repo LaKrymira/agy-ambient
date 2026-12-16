@@ -14,6 +14,10 @@
 
 ## 更新记录
 
+### 2026-12-16（v2.4.0 双平台预编译版补齐）
+- **更新内容**：新增 `.github/workflows/ci-release.yml` 双平台 CI/Release 流水线，在真实 Windows Runner 上以 MSVC `/W4` 零告警编译产出 `500 KB` 静态 `/MT` `agy-ambient-overlay.exe`，修复 `UIATracker.cpp` COM 析构顺序与 PowerShell 脚本细节，通过 Windows 4/4 `node --test` 与 `install-release.ps1` 端到端冒烟并将 `agy-ambient-v2.4.0-windows-x64.zip` 补齐发布至 GitHub Release `v2.4.0`。
+- **实现方法或所使用的工具**：通过 GitHub Actions `windows-latest`（MSVC `cl.exe` + `mt.exe` + PowerShell）与 `macos-latest` 并行构建验收并发布双平台 Release 与统一 `SHA256SUMS.txt`。
+
 ### 2026-12-16（v2.4.0）
 - **更新内容**：按双平台目录清晰区分 macOS (`overlay/macos/`) 与 Windows (`overlay/windows/`)，升级跨平台 MCP Server / Studio UI（自动识别 `darwin` / `win32`），完成 macOS `v2.4.0` 编译测试与 GitHub Release 发布（Windows 端源码与 PowerShell 脚本已就绪，待 Windows 环境构建）。
 - **实现方法或所使用的工具**：编写 `overlay/windows/` 原生 C++17 伴侣与 PowerShell 脚本、升级 `plugin/server.js` 与 `plugin/ui/studio.html` 平台适配，本机运行 `./scripts/macos/pack.sh`（Swift 零警告、`codesign` 校验、`node --test` 4/4 通过）并发布 macOS 预编译归档。
