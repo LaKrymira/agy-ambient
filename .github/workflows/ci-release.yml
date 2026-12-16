@@ -1,0 +1,195 @@
+name: Build, Test & Dual-Platform Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS (arm64) Build, Test & Pack
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build, test, and package macOS bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ./scripts/macos/pack.sh
+          cp dist/SHA256SUMS.txt dist/SHA256SUMS-macos.txt
+
+      - name: Smoke-test prebuilt macOS installer (install-release.sh)
+        shell: bash
+        run: |
+          set -euo pipefail
+          TMP_EXTRACT="$(mktemp -d)"
+          TMP_HOME="$(mktemp -d)"
+          trap 'rm -rf "${TMP_EXTRACT}" "${TMP_HOME}"' EXIT
+          TAR_FILE="$(ls dist/agy-ambient-v*-macos-*.tar.gz | head -n 1)"
+          tar -C "${TMP_EXTRACT}" -xzf "${TAR_FILE}"
+          PKG_DIR="$(find "${TMP_EXTRACT}" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          HOME="${TMP_HOME}" bash "${PKG_DIR}/install-release.sh"
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (!cfg.mcpServers || !cfg.mcpServers.ui || !cfg.mcpServers.ui.command) {
+              throw new Error("Invalid deployed mcp_config.json");
+            }
+          ' "${TMP_HOME}/.gemini/config/plugins/agy-ambient/mcp_config.json"
+
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: agy-ambient-macos
+          path: |
+            dist/agy-ambient-*-macos-*.tar.gz
+            dist/agy-ambient-*-macos-*.zip
+            dist/SHA256SUMS-macos.txt
+          if-no-files-found: error
+
+  windows:
+    name: Windows (x64) Build, Test & Pack
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build, test, and package Windows x64 bundle
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          & .\scripts\windows\pack.ps1
+
+      - name: Smoke-test prebuilt Windows installer (install-release.ps1)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $Zip = Get-ChildItem -Path "dist\agy-ambient-v*-windows-x64.zip" | Select-Object -First 1
+          if (-not $Zip) { throw "Windows zip archive not found in dist/" }
+          $TmpExtract = Join-Path ([System.IO.Path]::GetTempPath()) ("agy-win-extract-" + [System.Guid]::NewGuid().ToString("N").Substring(0, 8))
+          $TmpHome = Join-Path ([System.IO.Path]::GetTempPath()) ("agy-win-home-" + [System.Guid]::NewGuid().ToString("N").Substring(0, 8))
+          New-Item -ItemType Directory -Path $TmpExtract, $TmpHome -Force | Out-Null
+          try {
+            Expand-Archive -Path $Zip.FullName -DestinationPath $TmpExtract -Force
+            $PkgDir = Get-ChildItem -Path $TmpExtract -Directory | Select-Object -First 1
+            $OrigProfile = $env:USERPROFILE
+            try {
+              $env:USERPROFILE = $TmpHome
+              & (Join-Path $PkgDir.FullName "install-release.ps1")
+            } finally {
+              $env:USERPROFILE = $OrigProfile
+            }
+            $DeployedCfg = Join-Path $TmpHome ".gemini\config\plugins\agy-ambient\mcp_config.json"
+            node -e "const fs=require('fs'); const c=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); if(!c.mcpServers||!c.mcpServers.ui||!c.mcpServers.ui.command) process.exit(1);" $DeployedCfg
+            if ($LASTEXITCODE -ne 0) { throw "Deployed mcp_config.json JSON validation failed" }
+          } finally {
+            Remove-Item -Path $TmpExtract, $TmpHome -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: agy-ambient-windows
+          path: |
+            dist/agy-ambient-*-windows-x64.zip
+            dist/SHA256SUMS-windows.txt
+          if-no-files-found: error
+
+  release:
+    name: Publish Dual-Platform GitHub Release
+    needs: [macos, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download macOS and Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Assemble unified SHA256SUMS.txt and release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+
+          {
+            tr -d '\r' < release-assets/SHA256SUMS-macos.txt
+            tr -d '\r' < release-assets/SHA256SUMS-windows.txt
+          } | sed '/^$/d' > release-assets/SHA256SUMS.txt
+          rm -f release-assets/SHA256SUMS-macos.txt release-assets/SHA256SUMS-windows.txt
+
+          ls -lh release-assets/
+          cat release-assets/SHA256SUMS.txt
+
+          cat > release-notes.md <<EOF
+          ## Ambient Studio (\`agy-ambient\`) ${TAG}（macOS \`arm64\` + Windows \`x64\` 双平台正式版）
+
+          面向 **Google Antigravity 2.0** 的零侵入桌面输入框粒子特效、主题边框特效与原生全屏待机画布套件。本次发行同时提供经 GitHub Actions 双平台自动化编译与全量集成测试验收的 **macOS (\`arm64\`)** 与 **Windows 10/11 (\`x64\`)** 独立预编译安装包。
+
+          ### 平台版本与下载区分
+
+          | 平台版本 | 预编译归档 | 运行特点 | 一键安装命令（免编译器） |
+          | :--- | :--- | :--- | :--- |
+          | **macOS 版 (Apple Silicon \`arm64\`)** | \`agy-ambient-${TAG}-macos-arm64.tar.gz\` / \`.zip\` | 原生 Swift + CoreGraphics (\`AmbientOverlay.app\`)、\`cgLayer = 1\` 防点击消失、直连继承辅助功能授权 | \`./install-release.sh\` |
+          | **Windows 版 (Windows 10/11 \`x64\`)** | \`agy-ambient-${TAG}-windows-x64.zip\` | 原生 Win32 C++17 + Direct2D (\`agy-ambient-overlay.exe\`，静态 \`/MT\` 零运行库依赖)、UI Automation 开箱免额外隐私授权 | \`powershell -ExecutionPolicy Bypass -File .\\install-release.ps1\` |
+
+          ### 核心特性（双平台对等）
+          - **四套克制原生风季节预设 + 主题边框特效**：冬日霜雪（冰晶玻璃冻结边框与霜花/微冰凌）、樱吹雪（樱瓣沿顶沿堆积与鼠标微风吹散）、夏夜萤火（暖金呼吸光晕与沿框停驻惊起流萤）、极简星尘（双星轨流光与四角星芒）。
+          - **精准锁定聊天输入框 & 零串屏**：仅紧贴真实聊天输入框绘制，切换至设置、插件或待机页即时清空并隐匿；多点防遮挡检测兼容中文输入法，多行打字换行不重置粒子与堆积樱瓣。
+          - **原生全屏「待机画布」**：内置 SEP-1865 MCP App 控制面板与待机页，支持 4 套内置氛围底图与本地自定义壁纸（上限 6 MiB），由原生 HTML/CSS 渲染于时钟与文字之下，绝不悬浮遮挡聊天内容。
+
+          ### 快速安装
+
+          **macOS (\`arm64\`)**：
+          \`\`\`bash
+          tar -xzf agy-ambient-${TAG}-macos-arm64.tar.gz
+          cd agy-ambient-${TAG}-macos-arm64
+          ./install-release.sh
+          \`\`\`
+
+          **Windows 10/11 (\`x64\`)**：
+          解压 \`agy-ambient-${TAG}-windows-x64.zip\` 后在解压目录打开 PowerShell 执行：
+          \`\`\`powershell
+          powershell -ExecutionPolicy Bypass -File .\\install-release.ps1
+          \`\`\`
+
+          ### 校验和（SHA-256）
+          详见附件 \`SHA256SUMS.txt\`。
+          EOF
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          TITLE="Ambient Studio ${TAG} (macOS arm64 + Windows x64)"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/* --clobber
+            gh release edit "${TAG}" --title "${TITLE}" --notes-file release-notes.md
+          else
+            gh release create "${TAG}" release-assets/* --title "${TITLE}" --notes-file release-notes.md
+          fi

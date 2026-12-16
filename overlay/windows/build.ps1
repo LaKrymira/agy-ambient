@@ -16,6 +16,20 @@ $SrcDir = Join-Path $ScriptDir "src"
 $ManifestPath = Join-Path $ScriptDir "app.manifest"
 
 if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+  $VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+  if (Test-Path $VsWhere) {
+    $VsPath = & $VsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+    if ($VsPath) {
+      $DevShellDll = Join-Path $VsPath "Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+      if (Test-Path $DevShellDll) {
+        Import-Module $DevShellDll
+        Enter-VsDevShell -VsInstallPath $VsPath -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64" | Out-Null
+      }
+    }
+  }
+}
+
+if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
   throw "MSVC cl.exe was not found in PATH. Run from a Visual Studio Developer PowerShell or install Build Tools for Visual Studio (Desktop development with C++)."
 }
 
@@ -26,6 +40,7 @@ if ($OutDir -and -not (Test-Path $OutDir)) {
 
 $ObjDir = Join-Path ([System.IO.Path]::GetTempPath()) ("agy-ambient-obj-" + [System.Guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Path $ObjDir -Force | Out-Null
+$ObjDirForward = ($ObjDir -replace '\\', '/').TrimEnd('/') + '/'
 
 try {
   $Sources = @(
@@ -49,7 +64,7 @@ try {
     "/D_WIN32_WINNT=0x0A00",
     "/DNOMINMAX",
     "/DWIN32_LEAN_AND_MEAN",
-    "/Fo:$ObjDir\",
+    "/Fo:$ObjDirForward",
     "/Fe:$OutExe"
   )
 

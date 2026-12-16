@@ -15,7 +15,7 @@ $StateDir = Join-Path $env:USERPROFILE ".gemini\antigravity\agy-ambient"
 $PidFile = Join-Path $StateDir "overlay.pid"
 
 if (Test-Path $PidFile) {
-  $PidText = (Get-Content $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1).Trim()
+  $PidText = ("$((Get-Content $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1))").Trim()
   if ($PidText -match '^\d+$') {
     $Proc = Get-Process -Id ([int]$PidText) -ErrorAction SilentlyContinue
     if ($Proc) {

@@ -116,7 +116,7 @@ $NodeBin = Resolve-NodeBin
 Write-Host "[agy-ambient] Using Node.js: $NodeBin ($(& $NodeBin --version))"
 
 if (Test-Path $PidFile) {
-  $OldPid = (Get-Content $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1).Trim()
+  $OldPid = ("$((Get-Content $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1))").Trim()
   if ($OldPid -match '^\d+$') {
     Stop-Process -Id ([int]$OldPid) -Force -ErrorAction SilentlyContinue
     Start-Sleep -Milliseconds 350
@@ -133,13 +133,13 @@ Get-ChildItem -Path $PluginDest -Recurse -File | ForEach-Object {
   Unblock-File -Path $_.FullName -ErrorAction SilentlyContinue
 }
 
-& $NodeBin -e "
-  const fs = require('fs');
-  const [cfgPath, nodeBin] = process.argv.slice(1);
-  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-  if (cfg.mcpServers && cfg.mcpServers.ui) cfg.mcpServers.ui.command = nodeBin;
-  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
-" (Join-Path $PluginDest "mcp_config.json") $NodeBin
+$CfgPath = Join-Path $PluginDest "mcp_config.json"
+$CfgObj = Get-Content $CfgPath -Raw | ConvertFrom-Json
+if ($CfgObj.mcpServers -and $CfgObj.mcpServers.ui) {
+  $CfgObj.mcpServers.ui.command = $NodeBin
+}
+$CfgJson = ($CfgObj | ConvertTo-Json -Depth 10) + "`n"
+[System.IO.File]::WriteAllText($CfgPath, $CfgJson, (New-Object System.Text.UTF8Encoding $false))
 
 & (Join-Path $PluginDest "bin\agy-ambient-overlay.exe") --self-check
 if ($LASTEXITCODE -ne 0) {

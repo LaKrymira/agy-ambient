@@ -56,7 +56,7 @@ try {
 
   # Stop any running overlay gracefully before replacing binary
   if (Test-Path $PidFile) {
-    $OldPid = (Get-Content $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1).Trim()
+    $OldPid = ("$((Get-Content $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1))").Trim()
     if ($OldPid -match '^\d+$') {
       $Proc = Get-Process -Id ([int]$OldPid) -ErrorAction SilentlyContinue
       if ($Proc) {
@@ -81,14 +81,13 @@ try {
   Copy-Item (Join-Path $RootDir "shared\config.js") (Join-Path $PluginDest "shared\config.js") -Force
   Copy-Item $StagingExe (Join-Path $PluginDest "bin\agy-ambient-overlay.exe") -Force
 
-  # Write deployed mcp_config.json with absolute node.exe path for Antigravity GUI launches
-  & $NodeBin -e "
-    const fs = require('fs');
-    const [src, dest, nodeBin] = process.argv.slice(1);
-    const cfg = JSON.parse(fs.readFileSync(src, 'utf8'));
-    if (cfg.mcpServers && cfg.mcpServers.ui) cfg.mcpServers.ui.command = nodeBin;
-    fs.writeFileSync(dest, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
-  " (Join-Path $RootDir "plugin\mcp_config.json") (Join-Path $PluginDest "mcp_config.json") $NodeBin
+  # Write deployed mcp_config.json (UTF-8 without BOM) with absolute node.exe path for Antigravity GUI launches
+  $CfgObj = Get-Content (Join-Path $RootDir "plugin\mcp_config.json") -Raw | ConvertFrom-Json
+  if ($CfgObj.mcpServers -and $CfgObj.mcpServers.ui) {
+    $CfgObj.mcpServers.ui.command = $NodeBin
+  }
+  $CfgJson = ($CfgObj | ConvertTo-Json -Depth 10) + "`n"
+  [System.IO.File]::WriteAllText((Join-Path $PluginDest "mcp_config.json"), $CfgJson, (New-Object System.Text.UTF8Encoding $false))
 
   Write-Host "[4/4] Verifying deployed Windows binary self-check..."
   & (Join-Path $PluginDest "bin\agy-ambient-overlay.exe") --self-check
