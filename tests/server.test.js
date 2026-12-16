@@ -33,7 +33,7 @@ function spawnMcpClient(stateDir) {
 
   let buf = "";
   let nextId = 1;
-  /** @type {Map<number, { resolve: (v: any) => void, reject: (e: any) => void }>} */
+  /** @type {Map<number, { resolve: (v: any) => void, reject: (e: any) => void, timer: ReturnType<typeof setTimeout> }>} */
   const pending = new Map();
 
   proc.stdout.on("data", (chunk) => {
@@ -47,6 +47,7 @@ function spawnMcpClient(stateDir) {
       if (msg.id !== undefined && pending.has(msg.id)) {
         const w = pending.get(msg.id);
         pending.delete(msg.id);
+        clearTimeout(w.timer);
         if (msg.error) w.reject(new Error(msg.error.message));
         else w.resolve(msg.result);
       }
@@ -56,24 +57,29 @@ function spawnMcpClient(stateDir) {
   function request(method, params) {
     const id = nextId++;
     return new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject });
-      proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: params || {} })}\n`);
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         if (!pending.has(id)) return;
         pending.delete(id);
         reject(new Error(`Timeout waiting for ${method}`));
       }, 12000);
+      timer.unref();
+      pending.set(id, { resolve, reject, timer });
+      proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: params || {} })}\n`);
     });
   }
 
   function close() {
     proc.stdin.end();
     return new Promise((resolve) => {
-      proc.once("exit", () => resolve());
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         try { proc.kill("SIGTERM"); } catch { /* ignore */ }
         resolve();
       }, 1500);
+      timer.unref();
+      proc.once("exit", () => {
+        clearTimeout(timer);
+        resolve();
+      });
     });
   }
 

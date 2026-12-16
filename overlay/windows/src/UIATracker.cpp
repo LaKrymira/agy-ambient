@@ -737,6 +737,18 @@ private:
     }
 };
 
+struct ComMtaScope {
+    HRESULT hr = E_FAIL;
+    ComMtaScope() : hr(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {}
+    ~ComMtaScope() {
+        if (SUCCEEDED(hr)) {
+            CoUninitialize();
+        }
+    }
+    ComMtaScope(const ComMtaScope&) = delete;
+    ComMtaScope& operator=(const ComMtaScope&) = delete;
+};
+
 } // namespace
 
 UIATracker::UIATracker() = default;
@@ -803,7 +815,7 @@ UIATrackingSnapshot UIATracker::latestSnapshot() const {
 }
 
 void UIATracker::workerLoop() {
-    HRESULT hrCom = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    ComMtaScope com;
     UIAWorkerContext ctx;
     bool uiaOk = ctx.init();
 
@@ -853,18 +865,12 @@ void UIATracker::workerLoop() {
             PostMessageW(notifyHwnd_, notifyMsg_, 0, 0);
         }
     }
-
-    if (SUCCEEDED(hrCom)) {
-        CoUninitialize();
-    }
 }
 
 bool UIATracker::checkUiaAvailableSync() {
-    HRESULT hrCom = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    ComMtaScope com;
     UIAWorkerContext ctx;
-    bool ok = ctx.init();
-    if (SUCCEEDED(hrCom)) CoUninitialize();
-    return ok;
+    return ctx.init();
 }
 
 UIATrackingSnapshot UIATracker::dumpDiagnosticsSync(
@@ -874,7 +880,7 @@ UIATrackingSnapshot UIATracker::dumpDiagnosticsSync(
     float dpiScale,
     const AxHintsConfig& hints
 ) {
-    HRESULT hrCom = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    ComMtaScope com;
     UIAWorkerContext ctx;
     UIATrackingSnapshot snap;
     if (ctx.init()) {
@@ -884,7 +890,6 @@ UIATrackingSnapshot UIATracker::dumpDiagnosticsSync(
         snap.pageMode = PageMode::Unavailable;
         snap.summary = "Windows UI Automation 初始化失败";
     }
-    if (SUCCEEDED(hrCom)) CoUninitialize();
     return snap;
 }
 
